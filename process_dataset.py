@@ -56,7 +56,7 @@ for entry in data:
     img_name = Path(entry["init_img"]).stem
     # save using target code for benchmarking later
     # os.makedirs(f"/results/{tgt_code}", exist_ok=True)
-    results_dir = Path.cwd() / "results" / img_name
+    results_dir = Path.cwd() / "results_alt2" / img_name
     results_dir.mkdir(parents=True, exist_ok=True)
 
     for tgt_prompt, tgt_code in zip(entry["target_prompts"], entry["target_codes"]):
