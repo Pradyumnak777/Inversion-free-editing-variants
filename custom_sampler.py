@@ -80,7 +80,7 @@ class FlowEditSampler():
         x_edit = FlowEditSD3(
             pipe=self.pipe,
             scheduler=self.scheduler,
-            x_src=source_latent,
+            x_src=x_src,
             src_prompt=source_prompt,
             tar_prompt=target_prompt,
             negative_prompt="",          
