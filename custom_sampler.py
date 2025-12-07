@@ -23,6 +23,9 @@ class FlowEditSampler():
 
         print(f"Using Scheduler: {self.scheduler.__class__.__name__}") #should be euler
 
+        if not hasattr(self.pipe, "do_classifier_free_guidance"):
+            self.pipe.do_classifier_free_guidance = True
+
     @torch.no_grad() #frozen
     def __call__(self, source_img, source_prompt, target_prompt, neg_prompt_src = "", neg_prompt_tar = "", num_steps = 50, n_min = 0, n_max = 15,
                  cfg_src = 1.5, cfg_target = 5.5):
