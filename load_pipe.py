@@ -15,4 +15,4 @@ def load_sd3_pipe():
     #DISABLE WHEN RUNNING ON RUNPOD/VAST.AI!
     # pipe.enable_model_cpu_offload() #text encoder can stay on cpu
 
-    return FlowEditSampler(pipe) #custom flow-edit sampler
+    return pipe, FlowEditSampler(pipe) #custom flow-edit sampler

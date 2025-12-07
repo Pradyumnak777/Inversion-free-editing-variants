@@ -32,7 +32,7 @@ for entry in data:
     #get the paths of all the tgt images for this entry
     tgt_imgs_paths = []
     for target_code in entry["target_codes"]:
-        tgt_imgs_path = (project_dir/ "results" / Path(entry["init_img"]).stem / f"{target_code}.png").resolve()
+        tgt_imgs_path = (project_dir/ "results_official_sd3" / Path(entry["init_img"]).stem / f"{target_code}.png").resolve()
         tgt_imgs_paths.append(tgt_imgs_path)
     
     #now get the corresponding target prompts (for clip-t)

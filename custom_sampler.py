@@ -25,7 +25,7 @@ class FlowEditSampler():
 
 
     @torch.no_grad() #frozen
-    def __call__(self, source_img, source_prompt, target_prompt, neg_prompt_src = "", neg_prompt_tar = "", num_steps = 50, n_min = 0, n_max = 15,
+    def __call__(self, x_src, source_prompt, target_prompt, neg_prompt_src = "", neg_prompt_tar = "", num_steps = 50, n_min = 0, n_max = 15,
                  cfg_src = 1.5, cfg_target = 5.5):
         
         #find below my explanation of the paper from a coding POV
@@ -73,14 +73,14 @@ class FlowEditSampler():
         '''
 
         #encode src_img to latents using VAE
-        x_src = self.encode_image(source_img)
+        # x_src = self.encode_image(source_img)
 
 
         #ussing official for reproducibility!
         x_edit = FlowEditSD3(
             pipe=self.pipe,
             scheduler=self.scheduler,
-            x_src=x_src,
+            x_src=source_latent,
             src_prompt=source_prompt,
             tar_prompt=target_prompt,
             negative_prompt="",          
@@ -92,8 +92,8 @@ class FlowEditSampler():
             n_max=n_max,
         )
 
-        result_image = self.decode_latents(x_edit)
-        return result_image
+        # result_image = self.decode_latents(x_edit)
+        return x_edit
 
 
         # #encode the text prompts
@@ -256,9 +256,9 @@ class FlowEditSampler():
         if hasattr(self.pipe.vae, "disable_slicing"):
             self.pipe.vae.disable_slicing()
         
-        posterior = self.pipe.vae.encode(image).latent_dist #mean and variance
-
-        latents = posterior.mode()
+        with torch.autocast("cuda"):
+            posterior = self.pipe.vae.encode(image).latent_dist #mean and variance
+            latents = posterior.mode()
 
         shift_factor = getattr(self.pipe.vae.config, "shift_factor", 0.0)
         scaling_factor = getattr(self.pipe.vae.config, "scaling_factor", 1.5305)
@@ -281,7 +281,7 @@ class FlowEditSampler():
 
         latents = latents.to(self.pipe.vae.device, dtype=self.pipe.vae.dtype)
 
-        with torch.no_grad():
+        with torch.autocast("cuda"):
             image_tensor = self.pipe.vae.decode(latents, return_dict=False)[0] #tuple is returned
         
         image = self.pipe.image_processor.postprocess(image_tensor, output_type="pil")[0]
