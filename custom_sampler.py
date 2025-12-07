@@ -181,7 +181,7 @@ class FlowEditSampler():
                     # For the switch, Official code uses scale_noise (which uses sigma)
                     # We replicate that logic here
                     x_src_normal = scale_noise(self.scheduler, x_src, t, noise=noise)
-                    x_tar = z_fe + x_src_normal - x_src
+                    xt_tar = z_fe + x_src_normal - x_src
                 
                 batched_latents = torch.cat([x_tar, x_tar, x_tar, x_tar])
                 
