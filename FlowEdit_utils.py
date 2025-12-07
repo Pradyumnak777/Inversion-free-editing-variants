@@ -135,6 +135,7 @@ def FlowEditSD3(pipe,
     pipe._num_timesteps = len(timesteps)
     pipe._guidance_scale = src_guidance_scale
     
+    do_cfg = getattr(pipe, "do_classifier_free_guidance", True)
     # src prompts
     (
         src_prompt_embeds,
@@ -146,7 +147,7 @@ def FlowEditSD3(pipe,
         prompt_2=None,
         prompt_3=None,
         negative_prompt=negative_prompt,
-        do_classifier_free_guidance=pipe.do_classifier_free_guidance,
+        do_classifier_free_guidance=do_cfg,
         device=device,
     )
 
@@ -162,7 +163,7 @@ def FlowEditSD3(pipe,
         prompt_2=None,
         prompt_3=None,
         negative_prompt=negative_prompt,
-        do_classifier_free_guidance=pipe.do_classifier_free_guidance,
+        do_classifier_free_guidance=do_cfg,
         device=device,
     )
  
@@ -196,7 +197,8 @@ def FlowEditSD3(pipe,
 
                 zt_tar = zt_edit + zt_src - x_src
 
-                src_tar_latent_model_input = torch.cat([zt_src, zt_src, zt_tar, zt_tar]) if pipe.do_classifier_free_guidance else (zt_src, zt_tar) 
+                src_tar_latent_model_input = torch.cat([zt_src, zt_src, zt_tar, zt_tar]) if do_cfg else (zt_src, zt_tar)
+
 
                 Vt_src, Vt_tar = calc_v_sd3(pipe, src_tar_latent_model_input,src_tar_prompt_embeds, src_tar_pooled_prompt_embeds, src_guidance_scale, tar_guidance_scale, t)
 
@@ -217,7 +219,7 @@ def FlowEditSD3(pipe,
                 xt_src = scale_noise(scheduler, x_src, t, noise=fwd_noise)
                 xt_tar = zt_edit + xt_src - x_src
                 
-            src_tar_latent_model_input = torch.cat([xt_tar, xt_tar, xt_tar, xt_tar]) if pipe.do_classifier_free_guidance else (xt_src, xt_tar)
+            src_tar_latent_model_input = torch.cat([xt_tar, xt_tar, xt_tar, xt_tar]) if do_cfg else (xt_src, xt_tar)
 
             _, Vt_tar = calc_v_sd3(pipe, src_tar_latent_model_input,src_tar_prompt_embeds, src_tar_pooled_prompt_embeds, src_guidance_scale, tar_guidance_scale, t)
 

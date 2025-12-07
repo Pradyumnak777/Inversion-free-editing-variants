@@ -20,6 +20,8 @@ from PIL import Image
 import clip
 device = "cuda"
 
+cache_dir = "/scratch/pbk5339/caches"
+
 #LPIPS
 # lpips_model = lpips.LPIPS(net='vgg').eval().to(device)
 lpips_model = lpips.LPIPS(net='alex').eval().to(device)
@@ -45,7 +47,7 @@ def lpips_metric(src, edit):
 #CLIP - helpers and main function
 
 
-clip_model, clip_preprocess = clip.load("ViT-B/32", device=device)  #open ai wts
+clip_model, clip_preprocess = clip.load("ViT-B/32", device=device, download_root=cache_dir)  #open ai wts
 clip_model.eval()
 
 def clip_encode_img(img):

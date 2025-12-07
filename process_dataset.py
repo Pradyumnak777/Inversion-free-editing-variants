@@ -5,8 +5,12 @@ from load_pipe import load_sd3_pipe
 import json
 from datetime import datetime
 import torch
+import random
+import numpy as np
 
 SEED = 42
+random.seed(SEED)
+np.random.seed(SEED)
 torch.manual_seed(SEED)
 if torch.cuda.is_available():
     torch.cuda.manual_seed_all(SEED)
