@@ -183,7 +183,7 @@ class FlowEditSampler():
                     x_src_normal = scale_noise(self.scheduler, x_src, t, noise=noise)
                     xt_tar = z_fe + x_src_normal - x_src
                 
-                batched_latents = torch.cat([x_tar, x_tar, x_tar, x_tar])
+                batched_latents = torch.cat([xt_tar, xt_tar, xt_tar, xt_tar])
                 
                 _, v_tar = calc_v_sd3(
                     self.pipe,
