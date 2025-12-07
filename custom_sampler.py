@@ -2,7 +2,7 @@
 import torch
 from tqdm import tqdm
 from diffusers.pipelines.stable_diffusion.pipeline_stable_diffusion import retrieve_timesteps
-
+from FlowEdit_utils import scale_noise, calc_v_sd3 #using the official functions for absolute match/determinism
 
 class FlowEditSampler():
     def __init__(self, pipe): #pipeline is either SD3 or FLUX
@@ -26,6 +26,9 @@ class FlowEditSampler():
     @torch.no_grad() #frozen
     def __call__(self, source_img, source_prompt, target_prompt, neg_prompt_src = "", neg_prompt_tar = "", num_steps = 50, n_min = 0, n_max = 15,
                  cfg_src = 1.5, cfg_target = 5.5):
+        
+        #find below my explanation of the paper from a coding POV
+
         '''
         FlowEdit works on the concept of avoiding inversions.
         The authors WANT to draw a line between the source image and the target edit image.
@@ -67,13 +70,12 @@ class FlowEditSampler():
 
         7. repeat for every timestep
         '''
-        # torch.manual_seed(42) # REMOVED: Seed is now handled globally in process_dataset.py
 
         #encode src_img to latents using VAE
         x_src = self.encode_image(source_img)
 
         #encode the text prompts
-        # FIX: Batch encoding logic to support separate negative prompts and batched forward pass
+        #initially experimented with unbatched. chose to do it as the original authors for determinism
         src_prompt_embeds, src_neg_prompt_embeds, src_pooled_embeds, src_neg_pooled_embeds = self.pipe.encode_prompt(
             prompt=source_prompt,
             prompt_2=None,
@@ -92,7 +94,8 @@ class FlowEditSampler():
             do_classifier_free_guidance=True,
         )
         
-        # Concatenate for batched processing: [src_uncond, src_cond, tar_uncond, tar_cond]
+        # Concatenate for batched processing like ts: [src_uncond, src_cond, tar_uncond, tar_cond]
+        # Doign this to FULLY emulate what the authors did, as metrics have to be matched.
         src_tar_prompt_embeds = torch.cat([
             src_neg_prompt_embeds, 
             src_prompt_embeds, 
@@ -100,7 +103,7 @@ class FlowEditSampler():
             tar_prompt_embeds
         ], dim=0)
         
-        src_tar_pooled_embeds = torch.cat([
+        src_tar_pooled_embeds = torch.cat([ #All of the prompts for edit/tgt (cuz in sd3 T5 is also used)
             src_neg_pooled_embeds,
             src_pooled_embeds,
             tar_neg_pooled_embeds,
@@ -114,50 +117,58 @@ class FlowEditSampler():
             self.device,
             timesteps=None
         )
-        self.pipe._num_timesteps = T_steps
+        self.pipe._num_timesteps = len(timesteps)
 
         z_fe = x_src.clone() #this is the edit path. intially, same as src latent
 
         #starting the editing process
-        for i,t in tqdm(enumerate(timesteps)):
+        for i,t in tqdm(enumerate(timesteps), total=len(timesteps)):
             remaining_steps = T_steps - i
             if remaining_steps > n_max:
                 continue #wait till we reach desired noise level
 
 
-            # Fix-!: Use linear math to match official repo (t/1000) instead of scheduler sigmas
-            t_curr = t.item() / 1000.0 
-            
-            # find dt
+            t_i = t / 1000.0
             if i + 1 < len(timesteps):
-                t_next = timesteps[i + 1].item() / 1000.0
+                t_i_minus_1 = timesteps[i + 1] / 1000.0
             else:
-                t_next = 0.0
-            dt = t_next - t_curr
+                t_i_minus_1 = torch.zeros_like(t_i).to(t_i.device)
+
 
             if remaining_steps > n_min: #at n_min, we stop using this vector field to guide edit path, and use just v_target
-                # FlowEdit phase with BATCHED computation
+                # Flowedit part (batching, to match official repo)
                 noise = torch.randn_like(x_src).to(self.device)
                 
                 # Using linear t_curr for mixing matches the official code
-                z_src_noisy = (1 - t_curr) * x_src + t_curr * noise
+                z_src_noisy = (1 - t_i) * x_src + t_i * noise
                 z_tar_noisy = z_fe + (z_src_noisy - x_src)
                 
-                # Batch all 4 inputs together [src_uncond, src_cond, tar_uncond, tar_cond]
                 batched_latents = torch.cat([z_src_noisy, z_src_noisy, z_tar_noisy, z_tar_noisy])
                 
-                # Single batched forward pass
-                v_src, v_tar = self.get_model_output_batched(
-                    batched_latents, 
-                    t, 
-                    src_tar_prompt_embeds, 
-                    src_tar_pooled_embeds,
-                    cfg_src,
-                    cfg_target
-                )
+                # get 2 model outputs at once
+                # v_src, v_tar = self.get_model_output_batched(
+                #     batched_latents, 
+                #     t, 
+                #     src_tar_prompt_embeds, 
+                #     src_tar_pooled_embeds,
+                #     cfg_src,
+                #     cfg_target
+                # )
+
+                #using the official computation to be safe..
+                v_src, v_tar = calc_v_sd3(
+                self.pipe,
+                batched_latents,
+                src_tar_prompt_embeds=src_tar_prompt_embeds,
+                src_tar_pooled_prompt_embeds=src_tar_pooled_embeds,
+                src_guidance_scale=cfg_src,
+                tar_guidance_scale=cfg_target,
+                t=t,
+            )
                 
                 v_direction = v_tar - v_src
                 
+                dt = t_i_minus_1 - t_i #delta time
                 #update the edit path
                 z_fe = z_fe.to(torch.float32)
                 z_fe = z_fe + dt * v_direction
@@ -169,30 +180,33 @@ class FlowEditSampler():
                     noise = torch.randn_like(x_src).to(self.device)
                     # For the switch, Official code uses scale_noise (which uses sigma)
                     # We replicate that logic here
-                    self.scheduler._init_step_index(t)
-                    sigma = self.scheduler.sigmas[self.scheduler.step_index]
-                    xt_src = sigma * noise + (1.0 - sigma) * x_src
-                    xt_tar = z_fe + (xt_src - x_src)
-                    z_fe = xt_tar
+                    x_src_normal = scale_noise(self.scheduler, x_src, t, noise=noise)
+                    x_tar = z_fe + x_src_normal - x_src
                 
-                # For SDEdit, batch xt_tar 4 times like official code
-                batched_latents = torch.cat([z_fe, z_fe, z_fe, z_fe])
+                batched_latents = torch.cat([x_tar, x_tar, x_tar, x_tar])
                 
-                _, v_tar = self.get_model_output_batched(
+                _, v_tar = calc_v_sd3(
+                    self.pipe,
                     batched_latents,
-                    t,
-                    src_tar_prompt_embeds,
-                    src_tar_pooled_embeds,
-                    cfg_src,
-                    cfg_target
+                    src_tar_prompt_embeds=src_tar_prompt_embeds,
+                    src_tar_pooled_prompt_embeds=src_tar_pooled_embeds,
+                    src_guidance_scale=cfg_src,
+                    tar_guidance_scale=cfg_target,
+                    t=t,
                 )
 
-                z_fe = z_fe.to(torch.float32)
-                z_fe = z_fe + dt * v_tar
-                z_fe = z_fe.to(v_tar.dtype)
+                # z_fe = z_fe.to(torch.float32)
+                # z_fe = z_fe + dt * v_tar
+                # z_fe = z_fe.to(v_tar.dtype). #this could be causing issues with replication..
 
-        
-        return self.decode_latents(z_fe) #decode the edited latent after all these steps
+                xt_tar = xt_tar.to(torch.float32)
+                prev_sample = xt_tar + (t_i_minus_1 - t_i) * v_tar
+                prev_sample = prev_sample.to(v_tar.dtype)
+                xt_tar = prev_sample
+
+        x_out = z_fe if n_min == 0 else xt_tar
+        output = self.decode_latents(x_out)
+        return output #decode the edited latent after all these steps
 
 
     #HELPER funcs!
@@ -200,6 +214,18 @@ class FlowEditSampler():
     def encode_image(self, image):
         dtype = self.pipe.vae.dtype
         vae_device = self.pipe.vae.device
+
+        # FIX: previously i didnt add ts, couldve been affecting the slightly off metric reproduction..
+        # Was there in the official repo..
+        image = image.convert("RGB")
+        image = image.crop(
+            (
+                0, 
+                0,
+                image.width - image.width % 16,
+                image.height - image.height % 16,
+            )
+        )
 
         #image encoding using sd3 VAE
         # Send input to where the VAE is (CPU or GPU)
@@ -212,15 +238,8 @@ class FlowEditSampler():
 
         latents = posterior.mode()
 
-        if hasattr(self.pipe.vae.config, "shift_factor") and self.pipe.vae.config.shift_factor is not None:
-            shift_factor = self.pipe.vae.config.shift_factor
-        else:
-            shift_factor = 0.0 #
-            
-        if hasattr(self.pipe.vae.config, "scaling_factor"):
-            scaling_factor = self.pipe.vae.config.scaling_factor
-        else:
-            scaling_factor = 1.5305
+        shift_factor = getattr(self.pipe.vae.config, "shift_factor", 0.0)
+        scaling_factor = getattr(self.pipe.vae.config, "scaling_factor", 1.5305)
 
         # APPLY SHIFT THEN SCALE!! (if u dont do ts it wont replicate!!)
         latents = (latents - shift_factor) * scaling_factor
@@ -232,15 +251,8 @@ class FlowEditSampler():
         vae_device = self.pipe.vae.device
         latents = latents.to(vae_device)
 
-        if hasattr(self.pipe.vae.config, "shift_factor") and self.pipe.vae.config.shift_factor is not None:
-            shift_factor = self.pipe.vae.config.shift_factor
-        else:
-            shift_factor = 0.0
-
-        if hasattr(self.pipe.vae.config, "scaling_factor"):
-            scaling_factor = self.pipe.vae.config.scaling_factor
-        else:
-            scaling_factor = self.pipe.vae.config.get("scaling_factor", 1.5305)
+        shift_factor = getattr(self.pipe.vae.config, "shift_factor", 0.0)
+        scaling_factor = getattr(self.pipe.vae.config, "scaling_factor", 1.5305)
 
         #do unscaling (we did this during encoding) and shifting
         latents = (latents / scaling_factor) + shift_factor
@@ -251,36 +263,30 @@ class FlowEditSampler():
             image_tensor = self.pipe.vae.decode(latents, return_dict=False)[0] #tuple is returned
         
         image = self.pipe.image_processor.postprocess(image_tensor, output_type="pil")[0]
-
         return image
 
-    def get_model_output_batched(self, batched_latents, t, prompt_embeds, pooled_embeds, 
-                                  cfg_src, cfg_tar):
-        """
-        Batched computation matching official implementation
-        Input: [src_uncond, src_cond, tar_uncond, tar_cond]
-        Output: v_src, v_tar (both with CFG applied)
-        """
-        # Ensure transformer is on GPU
-        if hasattr(self.pipe.transformer, "device") and self.pipe.transformer.device.type != "cuda":
-             self.pipe.transformer.to(self.device)
+    # def get_model_output_batched(self, batched_latents, t, prompt_embeds, pooled_embeds, 
+    #                               cfg_src, cfg_tar):
+    #     # Ensure transformer is on GPU
+    #     if hasattr(self.pipe.transformer, "device") and self.pipe.transformer.device.type != "cuda":
+    #          self.pipe.transformer.to(self.device)
 
-        t_input = t.expand(batched_latents.shape[0])
+    #     t_input = t.expand(batched_latents.shape[0])
         
-        with torch.no_grad():
-            vf_pred = self.pipe.transformer(
-                hidden_states=batched_latents,
-                timestep=t_input,
-                encoder_hidden_states=prompt_embeds,
-                pooled_projections=pooled_embeds,
-                return_dict=False
-            )[0]
+    #     with torch.no_grad():
+    #         vf_pred = self.pipe.transformer(
+    #             hidden_states=batched_latents,
+    #             timestep=t_input,
+    #             encoder_hidden_states=prompt_embeds,
+    #             pooled_projections=pooled_embeds,
+    #             return_dict=False
+    #         )[0]
         
-        # Chunk into 4 parts
-        src_uncond, src_cond, tar_uncond, tar_cond = vf_pred.chunk(4)
+    #     # Chunk into 4 parts
+    #     src_uncond, src_cond, tar_uncond, tar_cond = vf_pred.chunk(4)
         
-        # Apply CFG separately for source and target
-        v_src = src_uncond + cfg_src * (src_cond - src_uncond)
-        v_tar = tar_uncond + cfg_tar * (tar_cond - tar_uncond)
+    #     # Apply CFG separately for source and target
+    #     v_src = src_uncond + cfg_src * (src_cond - src_uncond)
+    #     v_tar = tar_uncond + cfg_tar * (tar_cond - tar_uncond)
         
-        return v_src, v_tar
+    #     return v_src, v_tar

@@ -17,7 +17,7 @@ import torchvision.transforms as T
 from dreamsim import dreamsim
 import torch
 from PIL import Image
-
+import clip
 device = "cuda"
 
 #LPIPS
@@ -26,7 +26,7 @@ lpips_model = lpips.LPIPS(net='alex').eval().to(device)
 
 def lpips_metric(src, edit):
     to_lpips_format = T.Compose([
-        T.Resize((256,256)),
+        T.Resize(224),
         T.ToTensor(),               
         T.Normalize(
             mean=[0.5, 0.5, 0.5],    
@@ -43,34 +43,52 @@ def lpips_metric(src, edit):
     return dist.item()
 
 #CLIP - helpers and main function
-clip_model, _, clip_preprocess = open_clip.create_model_and_transforms(
-    'ViT-B-32', pretrained='openai'
-)
 
-# clip_model, _, clip_preprocess = open_clip.create_model_and_transforms(
-#     "ViT-L-14", pretrained="openai"  #next try with laion
-# )
 
-clip_tokenizer = open_clip.get_tokenizer('ViT-B-32')
-
-# clip_tokenizer = open_clip.get_tokenizer("ViT-L-14")
-
-clip_model = clip_model.eval().to(device)
-
+clip_model, clip_preprocess = clip.load("ViT-B/32", device=device)  #open ai wts
+clip_model.eval()
 
 def clip_encode_img(img):
-    img = clip_preprocess(img).unsqueeze(0).to(device)  
+    x = clip_preprocess(img).unsqueeze(0).to(device)
     with torch.no_grad():
-        feat = clip_model.encode_image(img)  
-    features = F.normalize(feat, dim=-1)     
-    return features
+        feat = clip_model.encode_image(x)
+    return F.normalize(feat, dim=-1)
 
 def clip_encode_text(prompt):
-    tokens = clip_tokenizer([prompt]).to(device)
+    tokens = clip.tokenize([prompt]).to(device)
     with torch.no_grad():
-        feat = clip_model.encode_text(tokens) 
-    features = F.normalize(feat, dim=-1)
-    return features
+        feat = clip_model.encode_text(tokens)
+    return F.normalize(feat, dim=-1)
+
+
+# clip_model, _, clip_preprocess = open_clip.create_model_and_transforms(
+#     'ViT-B-16', pretrained='openai'
+# )
+
+# # clip_model, _, clip_preprocess = open_clip.create_model_and_transforms(
+# #     "ViT-L-14", pretrained="openai"  #next try with laion
+# # )
+
+# clip_tokenizer = open_clip.get_tokenizer('ViT-B-16')
+
+# # clip_tokenizer = open_clip.get_tokenizer("ViT-L-14")
+
+# clip_model = clip_model.eval().to(device)
+
+
+# def clip_encode_img(img):
+#     img = clip_preprocess(img).unsqueeze(0).to(device)  
+#     with torch.no_grad():
+#         feat = clip_model.encode_image(img)  
+#     features = F.normalize(feat, dim=-1)     
+#     return features
+
+# def clip_encode_text(prompt):
+#     tokens = clip_tokenizer([prompt]).to(device)
+#     with torch.no_grad():
+#         feat = clip_model.encode_text(tokens) 
+#     features = F.normalize(feat, dim=-1)
+#     return features
 
 def CLIP_T_metric(edit_img, edit_prompt): #call ts
     #so we're finding the cosine similarity between the target prompt and tgt img
@@ -89,12 +107,13 @@ def CLIP_I_metric(src_img, tgt_img): #call ts
 
 #DINO
 dino_model = timm.create_model(
-    "vit_small_patch16_224_dino",
+    "vit_base_patch16_224_dino",
     pretrained=True
 ).eval().to(device)
 
 dino_preprocess = T.Compose([
-    T.Resize(224),
+    T.Resize((256, 256)),
+    T.CenterCrop(224),
     T.ToTensor(),
     T.Normalize(
         mean=(0.485, 0.456, 0.406),
@@ -115,6 +134,37 @@ def dino_metric(src_img, edit_img):
 
     sim = (ft_src @ ft_edit.T).item()
     return sim
+
+# dino_model = torch.hub.load(
+#     'facebookresearch/dino:main',
+#     'dino_vits16',  # or 'dino_vitb16'
+# ).eval().to(device)
+
+# dino_preprocess = T.Compose([
+#     T.Resize(224),
+#     # T.CenterCrop(224),
+#     T.ToTensor(),
+#     T.Normalize(mean=(0.485, 0.456, 0.406),
+#                 std=(0.229, 0.224, 0.225)),
+# ])
+
+# @torch.no_grad()
+# def dino_feats(img_batch):
+#     # get CLS token from last layer
+#     feats = dino_model.get_intermediate_layers(img_batch, n=1)[0]  # [B, N+1, D]
+#     cls = feats[:, 0]  # [B, D]
+#     return cls
+
+# def dino_metric(src_img, edit_img):
+#     src = dino_preprocess(src_img).unsqueeze(0).to(device)
+#     edit = dino_preprocess(edit_img).unsqueeze(0).to(device)
+
+#     ft_src = F.normalize(dino_feats(src), dim=-1)
+#     ft_edit = F.normalize(dino_feats(edit), dim=-1)
+#     return (ft_src @ ft_edit.T).item()
+
+
+
 
 #dreamsim
 dreamsim_model, dreamsim_preprocess = dreamsim(pretrained=True)
