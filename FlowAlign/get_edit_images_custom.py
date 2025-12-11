@@ -21,7 +21,7 @@ cfg_scale = 10
 nfe = 33                           
 n_start = 0
 overwrite = False                
-seed = 123
+seed = 123 #this is what the authors use
 device = "cuda"
 
 def run_benchmark():
@@ -30,13 +30,13 @@ def run_benchmark():
     mapping_file = data_root / "mapping_file.json"
 
     if not mapping_file.exists():
-        raise FileNotFoundError(f"Could NOT find {mapping_file}.")
+        raise FileNotFoundError(f"could NOT find {mapping_file}.")
 
-    print(f"Loading ({method})...")
+    print(f"loading ({method})...")
     sampler = get_editor(method)
     sampler = sampler.to(device=device)
 
-    print(f"Loading benchmark map from {mapping_file}...")
+    print(f"loading benchmark map from {mapping_file}...")
     with open(mapping_file, 'r') as f:
         mapping = json.load(f)
 
@@ -63,7 +63,7 @@ def run_benchmark():
         
         # to tensor
         src_img = torch.from_numpy(np.array(src_pil)).float() / 127.5 - 1.0
-        src_img = src_img.permute(2, 0, 1).unsqueeze(0) # [1, 3, H, W]
+        src_img = src_img.permute(2, 0, 1).unsqueeze(0) # [1, 3, h, w]
 
         # run
         with torch.no_grad():

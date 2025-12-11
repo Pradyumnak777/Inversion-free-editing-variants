@@ -38,7 +38,7 @@ def run_benchmark():
     sampler = sampler.to(device=device)
 
     
-    print(f"Loading benchmark map from {mapping_file}...")
+    print(f"loading benchmark map from {mapping_file}...")
     with open(mapping_file, 'r') as f:
         mapping = json.load(f)
 
@@ -68,7 +68,7 @@ def run_benchmark():
         src_pil = Image.open(src_img_path).convert("RGB").resize((img_shape, img_shape))
         
         src_img = torch.from_numpy(np.array(src_pil)).float() / 127.5 - 1.0
-        src_img = src_img.permute(2, 0, 1).unsqueeze(0) # [1, 3, H, W]
+        src_img = src_img.permute(2, 0, 1).unsqueeze(0) # [1, 3, h, w]
 
         # run
         with torch.no_grad():

@@ -20,7 +20,7 @@ from PIL import Image
 import clip
 device = "cuda"
 
-cache_dir = "/scratch/pbk5339/caches" #pls CHANGE THIS AS PER NEED!!
+cache_dir = "<ENTER_CACHE_DIR>" #pls CHANGE THIS AS PER NEED!!
 
 #LPIPS
 # lpips_model = lpips.LPIPS(net='vgg').eval().to(device)
