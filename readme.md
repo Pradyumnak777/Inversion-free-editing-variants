@@ -6,8 +6,6 @@ This repository attempts to perform metrics replication of the recent inversions
 
 ## To run FlowEdit-
 
-*credit: https://github.com/fallenshock/FlowEdit*
-
 - After building the environment, navigate to `/FlowEdit`. 
 - You can view the Authors' dataset under `/benchmarking`, if you'd like.
 - Please head over to `benchmark_functions.py` and place your cache directory in the variable `cache_dir`. If you are not sure, just delete/comment out the variable and also remove the `cache_dir` argument wherever it is used.
@@ -22,8 +20,6 @@ You have 2 options here.
 
 
 ## To run FlowAlign
-
-*credit: https://github.com/FlowAlign/FlowAlign*
 
 - After building the environment, navigate to `/FlowAlign`. 
 - You can view the PIE-Bench dataset used to evaluate FlowAlign under `/PIE-Bench_v1`, if you'd like.
@@ -56,3 +52,7 @@ Now, the averaged metrics can be extracted by running `get_csv_metrics.py`. Agai
 
 
 *This work is part of my final project for the course Vision and Language(CSE 589) at Penn State, Fall 2025.*
+
+credits:
+- https://github.com/FlowAlign/FlowAlign
+- https://github.com/fallenshock/FlowEdit

@@ -12,9 +12,9 @@ Requests==2.32.5
 skimage==0.0
 submitit==1.5.3
 timm==1.0.22
-torch==2.4.1
+torch
 torchmetrics==1.8.2
-torchvision==0.19.1
+torchvision
 tqdm==4.67.1
 transformers
 accelerate

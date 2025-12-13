@@ -238,13 +238,13 @@ class SD3FlowAlign(SD3Euler):
                 '''
                 fix 3- getting difference of latents to see how "srtong" the edit is:
                 '''
-                if i > 16:
+                if i > 15:
 
                     current_clean_src = qt - sigma * vq
                     current_clean_tgt = pt - sigma * vp
 
                     latent_difference = torch.abs(current_clean_src - current_clean_tgt).mean(dim=1, keepdim=True)
-                    const = 11 #some constant to scale the power of the new mechanism
+                    const = 50 #some constant to scale the power of the new mechanism
 
                     #so is the latent difference is low, source and target are OK. if its too much,
                     #maybe the edit is too strong or something
