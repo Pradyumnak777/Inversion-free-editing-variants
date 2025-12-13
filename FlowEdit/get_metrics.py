@@ -1,4 +1,4 @@
-from benchmark_functions import lpips_metric, CLIP_I_metric, CLIP_T_metric, dino_metric, dreamsim_metric
+from methods.FlowEdit.benchmark_functions_og import lpips_metric, CLIP_I_metric, CLIP_T_metric, dino_metric, dreamsim_metric
 import yaml
 from pathlib import Path
 from PIL import Image
