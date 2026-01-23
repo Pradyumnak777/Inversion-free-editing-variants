@@ -2,6 +2,8 @@
 
 This repository attempts to perform metrics replication of the recent inversionsion-free text based image editing methods, FlowAlign and FlowEdit. Additionally, I have performed an interesting "hijack" of the official codes to propose a **custom** editing technique, built atop FlowAlign.
 
+**(Please read the `report.pdf` file to go through my in-depth report)**
+
 **This repository uses only Stable Diffusion 3 as the baseline rectified-flow model**
 
 ## To run FlowEdit-
